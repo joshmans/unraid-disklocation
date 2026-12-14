@@ -29,11 +29,16 @@
 	$time_start = hrtime(true);
 	
 	function update_temp_files() {
+		$lsscsi_json = json_decode(shell_exec("lsscsi " . LSSCSI_FLAGS), true);
+		file_put_contents(DISKLOCATION_LSSCSI, json_encode($lsscsi_json, JSON_PRETTY_PRINT));
+		//$lsscsi_arr = explode(PHP_EOL, $lsscsi_dat);
+		$lsscsi_arr = array_merge($lsscsi_json["attached_scsi_device_list"], $lsscsi_json["attached_nvme_device_list"]);
+		
 		$lsblk_json = shell_exec("lsblk -p -o NAME,MOUNTPOINT,SERIAL,PATH --json");
 		file_put_contents(DISKLOCATION_LSBLK, $lsblk_json);
 		
 		if(is_file("/usr/sbin/zpool")) {
-			$zpool_status = shell_exec("/usr/sbin/zpool status");
+			$zpool_status = shell_exec("/usr/sbin/zpool status 2>/dev/null");
 			file_put_contents(DISKLOCATION_ZPOOL, $zpool_status);
 		}
 		
@@ -215,6 +220,7 @@
 		$i=0;
 		
 		$debug_log[] = debug($debug, basename(__FILE__), __LINE__, "CRONJOB", "LSSCSI:" . count($lsscsi_arr) . "");
+		$debug_log[] = debug($debug, basename(__FILE__), __LINE__, "CRONJOB", "UNRAID_VERSION: " . $unraid_version_current . "");
 		
 		while($i < count($lsscsi_arr)) {
 			usleep($smart_exec_delay . 000); // delay script to get the output of the next shell_exec()
@@ -222,17 +228,19 @@
 			$lsscsi_parser_array = lsscsi_parser($lsscsi_arr[$i]);
 			
 			$lsscsi_device[$i] = $lsscsi_parser_array["device"];					// get the device address: "1:0:0:0"
-			//$lsscsi_type[$i] = $lsscsi_parser_array["type"];					// get the type: "disk" / "process" (not in use for this script)
-			//$lsscsi_luname[$i] = $lsscsi_parser_array["luname"];					// get the logical unit name of the drive
+			//$lsscsi_type[$i] = $lsscsi_parser_array["type"];					// get the type: "disk" or others, devices other than "disk" will do an additional SMART check.
 			if($lsscsi_parser_array["devnode"]) {
 				$lsscsi_devicenode[$i] = str_replace("/dev/", "", $lsscsi_parser_array["devnode"]);	// get only the node name: "sda"
 			}
 			else {
 				$lsscsi_devicenode[$i] = str_replace("/dev/", "", $lsscsi_parser_array["sgnode"]);	// if no node name available, use sgnode instead (for nvme drives).
 			}
-			$lsscsi_devicenodesg[$i] = $lsscsi_parser_array["sgnode"];				// get the full path to SCSI Generic device node: "/dev/sg1|/dev/nvme*"
+			// Old way
+			//$lsscsi_devicenodesg[$i] = $lsscsi_parser_array["sgnode"];				// get the full path to SCSI Generic device node: "/dev/sg1|/dev/nvme*"
+			// Turn it around, use devnode before sgnode:
+			$lsscsi_devicenodesg[$i] = ( empty($lsscsi_parser_array["devnode"]) ? $lsscsi_parser_array["sgnode"] : $lsscsi_parser_array["devnode"] );
 			
-			if($lsscsi_device[$i] && $lsscsi_devicenodesg[$i]) {
+			if($lsscsi_device[$i] && $lsscsi_devicenodesg[$i] && !array_intersect($lsscsi_blacklist, $lsscsi_parser_array)) {
 				$debug_log[] = debug($debug, basename(__FILE__), __LINE__, "CRONJOB", "Scanning: " . $lsscsi_device[$i] . " Node: " . $lsscsi_devicenodesg[$i] . "");
 				
 				$smart_check_operation = shell_exec("smartctl -n standby " . $unraid_array[$lsscsi_devicenode[$i]]["smart_controller_cmd"] . " " . ( !preg_match("/dev/", "foo-" . $unraid_array[$lsscsi_devicenode[$i]]["smart_controller_cmd"] . "") ? $lsscsi_devicenodesg[$i] : "" ) . " | grep -i 'Device'");
@@ -263,6 +271,7 @@
 				}
 				
 				if($smart_powermode_status == "ACTIVE" || $smart_powermode_status == "IDLE" || $force_scan) { // only get SMART data if the disk is spinning, if it is a new install/empty database, or if scan is forced.
+					$smart_output = "";
 					$smart_standby_cmd = "";
 					if(!$force_scan) {
 						$smart_standby_cmd = "-n standby";
@@ -281,7 +290,7 @@
 					$search_existing = array_search($deviceid[$i], $devices, TRUE);
 					
 					// skip if no device id exists
-					if(!empty($deviceid[$i]) && !$search_existing) {
+					if(!empty($deviceid[$i]) && !$search_existing && $smart_array["smart_support"]["available"] == true && $smart_array["smart_support"]["enabled"] == true) {
 						// If error messages exists, try to find device in case of a controller failure
 						$smart_array_messages = is_array($smart_array["smartctl"]["messages"]) ? $smart_array["smartctl"]["messages"] : null;
 						$skip_force_update = 0;
@@ -412,7 +421,7 @@
 							
 							$nvme_temp = array();
 							if(isset($smart_array["device"]["type"]) && $smart_array["device"]["type"] == "nvme") {
-								$nvme_cmd = shell_exec("nvme id-ctrl $lsscsi_devicenodesg[$i] | grep temp");
+								$nvme_cmd = shell_exec("{ nvme id ctrl $lsscsi_devicenodesg[$i] 2>/dev/null || nvme id-ctrl $lsscsi_devicenodesg[$i] 2>/dev/null; } | grep temp");
 								if(!empty($nvme_cmd)) {
 									list($wctemp_line, $cctemp_line) = explode("\n", $nvme_cmd);
 									list($foo, $wctemp) = explode(":", $wctemp_line);
@@ -478,7 +487,7 @@
 				}
 				
 				if(!isset($argv) || !in_array("silent", $argv)) {
-					if(isset($deviceid[$i])) {
+					if(isset($deviceid[$i]) && !empty($smart_output)) {
 						$smart_output = "done in " . round((hrtime(true)-$time_start_individual)/1e+6) . "ms.\n";
 						print($smart_output);
 						$smart_log .= $smart_output;

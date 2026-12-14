@@ -92,7 +92,7 @@
 ?>
 <link type="text/css" rel="stylesheet" href="<?autov("" . DISKLOCATION_PATH . "/pages/styles/help.css")?>">
 <style type="text/css">
-	<?php include("/usr/local/emhttp/plugins/disklocation/pages/styles/disk.css.php"); ?>
+	<?php include("/usr/local/emhttp/plugins/disklocation/pages/styles/disk.css"); ?>
 </style>
 <script type="text/javascript" src="<?autov("" . DISKLOCATION_PATH . "/pages/script/chart.umd.min.js")?>"></script>
 

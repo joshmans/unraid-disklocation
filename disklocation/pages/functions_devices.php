@@ -43,6 +43,8 @@
 			case 'UNAVAIL': $orb = 'times'; $color = 'red'; $blink = 'red'; $help = 'Device is unavailable'; break;
 			case 'OFFLINE': $orb = 'times'; $color = 'red'; $blink = 'red'; $help = 'Device is offline'; break;
 			case 'STANDBY': $orb = 'circle'; $color = 'grey'; $blink = 'green'; $help = 'Device is online and in standby mode'; break;
+			// Manual cases
+			case 'cold': $orb = 'circle'; $color = 'blue'; $blink = ''; $help = 'Device assigned as cold storage'; break;
 		}
 		
 		if($force_orb_led == 1) {
@@ -283,34 +285,18 @@
 		}
 	}
 	
-	// lsscsi -bg
-	function lsscsi_parser($input) {
-		// \[(.+:.+:.+:.+)\]\s+(-|(\/dev\/(h|s)d[a-z]{1,})?)\s+((\/dev\/(nvme|sg)[0-9]{1,})(n[0-9]{1,})?)
-		$pattern_device = "\[(.+:.+:.+:.+)\]\s+";						// $1
-		//$pattern_devnode = "(-|(\/dev\/(h|s)d[a-z]{1,})?)\s+";				// $3 pre 6.9
-		//$pattern_scsigendevnode = "((\/dev\/(nvme|sg)[0-9]{1,})(n[0-9]{1,})?)";		// $5 pre 6.9
-		$pattern_devnode = "((\/dev\/((h|s)d[a-z]{1,}|nvme[0-9]{1,})(n[0-9]{1,})?))\s+";	// $2
-		$pattern_scsigendevnode = "(-|(\/dev\/(sg)[0-9]{1,}))";					// $7
-		
-		if($input) {
-			[$device, $devnode, $scsigendevnode] = explode("|", preg_replace("/" . $pattern_device . "" . $pattern_devnode . "" . $pattern_scsigendevnode . "/iu", "$1|$2|$7", $input));
-			
-			if($scsigendevnode) {
-				$scsigendevnode = ( strstr($scsigendevnode, "-") ? $devnode : $scsigendevnode ); // script uses SG for most things, so we add nvme into it as well.
-			}
-			
+	function lsscsi_parser($input) {	// lsscsi -kgj
+		if(is_array($input)) {
 			return array(
-				'device'	=> ($device ? trim($device) : ''),
-				'devnode'	=> ($devnode ? str_replace("-", "", trim($devnode)) : ''),
-				'sgnode'	=> ($scsigendevnode ? trim($scsigendevnode) : '')
+				'device'	=> trim(($input["lsscsi_locator"] ? $input["lsscsi_locator"] : '')),
+				'type'		=> trim(($input["devtype"] ? $input["devtype"] : ($input["peripheral_device_type"]["meaning"] ? $input["peripheral_device_type"]["meaning"] : '' ))),
+				'devnode'	=> trim(($input["kernel_node"] ? $input["kernel_node"] : ($input["kernel_device_node"] ? $input["kernel_device_node"] : '' ))),
+				'sgnode'	=> trim(($input["ng_kernel_node"] ? $input["ng_kernel_node"] : ($input["sg_kernel_node"] ? $input["sg_kernel_node"] : '' ))),
+				'model'		=> trim(($input["model"] ? $input["model"] : ($input["t10_id_strings"]["t10_vendor_identification"] && $input["t10_id_strings"]["product_identification"] ? $input["t10_id_strings"]["t10_vendor_identification"] . " " . $input["t10_id_strings"]["product_identification"] : '' )))
 			);
 		}
 		else {
-			return array(
-				'device'	=> '',
-				'devnode'	=> '',
-				'sgnode'	=> ''
-			);
+			return false;
 		}
 	}
 	
