@@ -70,15 +70,10 @@
 		$data = file_get_contents($src);
 		$gzdata = gzdecode($data);
 		
-		if(str_contains($src, "sqlite")) {
-			file_put_contents($dst, $gzdata);
-		}
-		else {
-			$json = json_decode($gzdata, true);
-			foreach($json as $filename => $content) {
-				if(!file_exists(dirname($dst . $filename))) { mkdir(dirname($dst . $filename), 0777, 1); }
-				file_put_contents($dst . $filename, $json[$filename]);
-			}
+		$json = json_decode($gzdata, true);
+		foreach($json as $filename => $content) {
+			if(!file_exists(dirname($dst . $filename))) { mkdir(dirname($dst . $filename), 0777, 1); }
+			file_put_contents($dst . $filename, $json[$filename]);
 		}
 	}
 	
@@ -94,27 +89,13 @@
 			$datetime = date("Ymd-His");
 			mkdir($destination . "/" . $datetime, 0700, true);
 			
-			if(in_array(DISKLOCATION_DB, $file)) {
-				compress_file($file, $destination . "/" . $datetime . "/" . $backup_filename . ".sqlite.gz");
-			}
-			else {
-				compress_file($file, $destination . "/" . $datetime . "/" . $backup_filename . ".json.gz");
-			}
+			compress_file($file, $destination . "/" . $datetime . "/" . $backup_filename . ".json.gz");
 		}
 		else {
 			return "No files available.";
 		}
 	}
 	function database_restore($file, $destination) {
-		if(str_contains($file, "sqlite")) {
-			$destination = DISKLOCATION_DB;
-			// must delete new json files if restoring old SQLite DB:
-			( file_exists(DISKLOCATION_CONF) ? unlink(DISKLOCATION_CONF) : false );
-			( file_exists(DISKLOCATION_DEVICES) ? unlink(DISKLOCATION_DEVICES) : false );
-			( file_exists(DISKLOCATION_GROUPS) ? unlink(DISKLOCATION_GROUPS) : false );
-			( file_exists(DISKLOCATION_LOCATIONS) ? unlink(DISKLOCATION_LOCATIONS) : false );
-		}
-		
 		if(file_exists($file)) {
 			decompress_file($file, $destination);
 		}
@@ -135,7 +116,7 @@
 						if(is_dir(UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/" . $contents)) {
 							$backup_dir_time = array_diff(scandir(UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/" . $contents), array('..', '.'));
 							foreach($backup_dir_time as $dir => $file) {
-								if(strstr($file, ".gz")) {
+								if(strstr($file, ".json.gz")) {
 									$array[$i]["file"] = UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/" . $contents . "/" . $file;
 									$array[$i]["size"] = filesize(UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/" . $contents . "/" . $file);
 									$i++;
@@ -177,7 +158,7 @@
 				foreach($file as $filename) {
 					if(file_exists($filename)) {
 						unlink($filename);
-						( is_dir(str_replace("disklocation.sqlite.gz", "", $filename)) ? rmdir(str_replace("disklocation.sqlite.gz", "", $filename)) : rmdir(str_replace("disklocation.json.gz", "", $filename)) );
+						rmdir(str_replace("disklocation.json.gz", "", $filename));
 					}
 				}
 			}

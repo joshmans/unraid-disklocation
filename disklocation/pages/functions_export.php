@@ -22,7 +22,7 @@
 	 */
 	
 	// function from: https://stackoverflow.com/questions/16251625/how-to-create-and-download-a-csv-file-from-php-script
-	function array_to_csv_download($array, $filename = "output.tsv", $delimiter="\t") {
+	function array_to_csv_download($array, $filename = "output.csv", $delimiter=",") {
 		// open raw memory as file so no temp files needed, you might run out of memory though
 		$f = fopen('php://memory', 'w'); 
 		// loop over the input array
@@ -41,12 +41,12 @@
 		fpassthru($f);
 	}
 	
-	function array_to_json_download($data, $filename = "output.json") {
+	function array_to_json_download($data, $filename = "output.json", $download=false) {
 		// $data is expected to be a plain associative/indexed array ready for json_encode()
 		// (unlike array_to_csv_download, this does not need a header row baked into the array)
 		$json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 		header('Content-Type: application/json');
-		header('Content-Disposition: attachment; filename="'.$filename.'";');
+		($download == true ? header('Content-Disposition: attachment; filename="'.$filename.'";') : null);
 		header('Content-Length: ' . strlen($json));
 		echo $json;
 	}

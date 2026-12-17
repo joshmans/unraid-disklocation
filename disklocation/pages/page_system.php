@@ -79,20 +79,6 @@
 	}
 	define("DISKLOCATION_DIRECT_URL", "/plugins/disklocation/pages/page_system.php");
 	
-	define("DISKLOCATION_DB_DEFAULT", UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/disklocation.sqlite");
-	if(file_exists(DISKLOCATION_CONF)) {
-		$get_disklocation_config = json_decode(file_get_contents(DISKLOCATION_CONF), true);
-		if(isset($get_disklocation_config["database_location"])) {
-			define("DISKLOCATION_DB", $get_disklocation_config["database_location"]);
-		}
-		else {
-			define("DISKLOCATION_DB", DISKLOCATION_DB_DEFAULT);
-		}
-	}
-	else {
-		define("DISKLOCATION_DB", DISKLOCATION_DB_DEFAULT);
-	}
-	
 	$db_update = (!empty($db_update) ? $db_update : 0);
 	
 	$print_loc_db_err = "";
@@ -106,7 +92,7 @@
 		UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/boot" => "dir",
 		UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/disklocation.noscan" => "file",
 		UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/disklocation.conf" => "file",
-		DISKLOCATION_DB => "file"
+		UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/disklocation.sqlite" => "file"
 	);
 	
 	$array_obsolete = (is_array($find_unknown_files) && !empty($find_unknown_files) ? array_merge($array_obsolete, $find_unknown_files) : $array_obsolete);
@@ -217,9 +203,6 @@
 				print(!in_array("silent", $argv) && in_array("backup", $argv) ? "Backup created.\n" : null);
 			}
 		}
-		else {
-			database_backup(DISKLOCATION_DB, "" . UNRAID_CONFIG_PATH . "" . DISKLOCATION_PATH . "/backup/");
-		}
 		if(!in_array("backup", $argv)) {
 			header("Location: " . (!empty($_POST) ? DISKLOCATION_URL : DISKLOCATION_DIRECT_URL ) . "");
 		}
@@ -228,6 +211,7 @@
 	}
 	
 	$print_force_scan = "";
+	$print_export_files = "";
 	$print_list_backup = "";
 	$print_list_debug = "";
 	$print_list_database = "";
@@ -265,7 +249,7 @@
 		";
 		for($i=0; $i < count($list_backup); ++$i) {
 			
-			$file_type = ( strstr($list_backup[$i]["file"], "json") ? "JSON" : "SQLite" );
+			//$file_type = ( strstr($list_backup[$i]["file"], "json") ? "JSON" : "Unknown" );
 			$date_file = trim(str_replace(dirname($list_backup[$i]["file"], 2) . "/", "", dirname($list_backup[$i]["file"], 1)));
 			$date_file = DateTime::createFromFormat('Ymd-His', $date_file);
 			$date_file = $date_file->format("Y-m-d H:i:s");
@@ -278,9 +262,10 @@
 						<td style=\"white-space: nowrap;\">
 							" . $date_file . "
 						</td>
+						<!-- // This does not provide useful information anymore
 						<td style=\"padding: 0 0 0 20px; white-space: nowrap;\">
 							" . $file_type . "
-						</td>
+						</td>-->
 						<td style=\"text-align: right; padding: 0 0 0 20px; white-space: nowrap;\">
 							" . ( function_exists('human_filesize') ? human_filesize($list_backup[$i]["size"], 1, true) : $list_backup[$i]["size"] . " bytes" ) . "
 						</td>
@@ -446,6 +431,40 @@
 				</blockquote>
 			</form>
 		";
+		
+		$print_export_files = "
+			<h3>Export data from Disk Location</h3>
+			<table style=\"width: 0;\">
+				<tr>
+					<td><b>CSV</b></td>
+					<td><b>TSV</b></td>
+					<td><b>JSON</b></td>
+				</tr>
+				<tr>
+					<td style=\"padding: 0 40px 0 0;\">
+						<a href=\"" . DISKLOCATION_PATH . "/csv.php?download=1&amp;delimiter=c\">formatted</a>
+						|
+						<a href=\"" . DISKLOCATION_PATH . "/csv.php?download=1&amp;delimiter=c&amp;raw=1\">raw data</a>
+					</td>
+					<td style=\"padding: 0 40px 0 0;\">
+						<a href=\"" . DISKLOCATION_PATH . "/csv.php?download=1&amp;delimiter=t\">formatted</a>
+						|
+						<a href=\"" . DISKLOCATION_PATH . "/csv.php?download=1&amp;delimiter=t&amp;raw=1\">raw data</a>
+					</td>
+					<td style=\"padding: 0 40px 0 0;\">
+						<a href=\"" . DISKLOCATION_PATH . "/json.php?download=1\">download</a>
+						|
+						<a href=\"" . DISKLOCATION_PATH . "/json.php\">open</a>
+					</td>
+				</tr>
+			</table>
+			<blockquote class='inline_help'>
+				<p>Download a CSV or TSV file based upon the selection and ordering of the Information table. If you're using HTML in the comment section, it will include HTML code if inserted and will not parse it anyhow.</p>
+				<p>Output raw data will not format numbers for the file output. Eg. HDD sizes like 8.0TB will be 8001563222016 instead. However, the SMART units read and written is calculated with the logical block size and shown in raw after that.</p>
+				<p>JSON is intended for scripting and integrations (e.g. Home Assistant, Grafana, Homepage) where a structured format is easier to consume than a delimited file. It outputs everything collected by this plugin, and separates raw and formatted sections in the file. It also includes the benchmarks.</p>
+			</blockquote>
+			<br />
+		";
 	}
 	else if(strstr($_SERVER["SCRIPT_NAME"], "page_system.php")) {
 		function autov($foo) {
@@ -495,6 +514,7 @@
 	}
 ?>
 <?php echo $print_force_scan ?>
+<?php echo $print_export_files ?>
 <?php echo $print_list_backup ?>
 <?php echo $print_list_debug ?>
 <?php echo $print_list_database ?>
